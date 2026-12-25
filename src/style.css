@@ -89,3 +89,34 @@ tbody tr:hover{background:#1d2d4d}
 @media(max-width:820px){.hero:before{animation-duration:44s}.hero-art img{animation-duration:10s}}
 @media(max-width:560px){.hero{background:radial-gradient(ellipse at 76% 50%,#17356f 0%,#081a42 43%,#030a22 100%)}.hero-copy{background:linear-gradient(90deg,#02091ff7 0%,#06143ae8 62%,#06143a20 100%)}.hero-art img{filter:grayscale(1) contrast(1.04) brightness(1.06) drop-shadow(0 10px 20px #0009)}.match-card:hover,.club-card:hover{transform:none;box-shadow:0 8px 24px #02081712}}
 @media(prefers-reduced-motion:reduce){.hero:before,.hero-art img,.match-status.is-live i,.scorebox strong,.skeleton i,.app-entering:before,.brand-mark,.hero-copy>*,.hero-art:after{animation:none!important}.reveal-item{opacity:1!important;transform:none!important;transition:none!important}.primary:after{display:none}}
+
+
+/* Table simulator */
+.sim-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.sim-intro strong{font:700 19px var(--heading)}
+.sim-intro p,.sim-storage{color:var(--muted);font-size:13px;margin-top:5px}
+.sim-layout{align-items:start}
+.sim-fixtures{display:grid;gap:8px}
+.sim-fixture{display:grid;grid-template-columns:108px minmax(0,1fr) 48px 12px 48px minmax(0,1fr);align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border);min-width:0}
+.sim-date{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sim-side{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;font-weight:600}
+.sim-side span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-side .crest{width:28px;height:28px;border-radius:7px;padding:4px}
+.sim-side.away{justify-content:flex-end;text-align:right}
+.sim-input input{width:100%;min-width:0;height:38px;border:1px solid var(--border);border-radius:8px;background:#0b1529;color:var(--text);text-align:center;font:700 18px var(--number);font-variant-numeric:tabular-nums}
+.sim-input input:focus{border-color:var(--accent-light)}
+.sim-input input::-webkit-inner-spin-button,.sim-input input::-webkit-outer-spin-button{opacity:1}
+.sim-separator{text-align:center;color:var(--muted)}
+.sim-more{width:100%;margin-top:12px}
+.sim-storage{display:flex;align-items:center;gap:7px;margin-top:15px}
+.sim-storage .icon,.disclaimer .icon{width:15px;height:15px}
+.form-comparison{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-comparison>div{display:grid;gap:10px;min-width:0}
+.form-comparison strong{font-size:13px;overflow-wrap:anywhere}
+.h2h-score{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.h2h-score>div{display:grid;gap:5px;min-width:0}
+.h2h-score strong{font:700 30px var(--number)}
+.h2h-score small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:1050px){.sim-layout{grid-template-columns:1fr}.sim-fixture{grid-template-columns:90px minmax(0,1fr) 42px 10px 42px minmax(0,1fr)}}
+@media(max-width:600px){.sim-intro{align-items:flex-start;flex-direction:column}.sim-fixture{grid-template-columns:66px minmax(0,1fr) 38px 8px 38px minmax(0,1fr);gap:5px}.sim-date{font-size:10px}.sim-side{gap:5px;font-size:11px}.sim-side .crest{width:23px;height:23px;padding:3px}.sim-input input{height:36px}.form-comparison{gap:8px}}
+@media(prefers-reduced-motion:reduce){.sim-input input{transition:none}}
