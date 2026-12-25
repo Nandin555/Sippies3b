@@ -120,3 +120,8 @@ tbody tr:hover{background:#1d2d4d}
 @media(max-width:1050px){.sim-layout{grid-template-columns:1fr}.sim-fixture{grid-template-columns:90px minmax(0,1fr) 42px 10px 42px minmax(0,1fr)}}
 @media(max-width:600px){.sim-intro{align-items:flex-start;flex-direction:column}.sim-fixture{grid-template-columns:66px minmax(0,1fr) 38px 8px 38px minmax(0,1fr);gap:5px}.sim-date{font-size:10px}.sim-side{gap:5px;font-size:11px}.sim-side .crest{width:23px;height:23px;padding:3px}.sim-input input{height:36px}.form-comparison{gap:8px}}
 @media(prefers-reduced-motion:reduce){.sim-input input{transition:none}}
+
+
+.rank-change{display:block;font-size:10px;color:var(--accent-light);font-variant-numeric:tabular-nums;line-height:1.1;margin-top:2px}
+.simulated-row{background:#17284666}
+.simulated-row .points{color:#c4d0ff}
