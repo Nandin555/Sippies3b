@@ -1,6 +1,6 @@
 import "./style.css";
 
-const clubs=[
+let clubs=[
 {id:"real",logo:86,name:"Real Madrid",country:"Spanien",stadium:"Santiago Bernabéu",founded:1902,titles:15,color:"#d6b75b",players:["Thibaut Courtois","Antonio Rüdiger","Jude Bellingham","Federico Valverde","Vinícius Júnior","Kylian Mbappé","Rodrygo"]},
 {id:"milan",logo:98,name:"AC Milan",country:"Italien",stadium:"San Siro",founded:1899,titles:7,color:"#d92738",players:["Mike Maignan","Theo Hernández","Rafael Leão","Christian Pulisic"]},
 {id:"bayern",logo:5,name:"Bayern München",country:"Deutschland",stadium:"Allianz Arena",founded:1900,titles:6,color:"#dc052d",players:["Manuel Neuer","Joshua Kimmich","Jamal Musiala","Harry Kane","Michael Olise"]},
@@ -12,14 +12,14 @@ const clubs=[
 {id:"juve",logo:109,name:"Juventus",country:"Italien",stadium:"Allianz Stadium",founded:1897,titles:2,color:"#eeeeee",players:["Michele Di Gregorio","Dušan Vlahović","Kenan Yıldız"]},
 {id:"psg",logo:524,name:"Paris Saint-Germain",country:"Frankreich",stadium:"Parc des Princes",founded:1970,titles:1,color:"#17609a",players:["Gianluigi Donnarumma","Marquinhos","Vitinha","Ousmane Dembélé"]}
 ];
-const matches=[
+let matches=[
 {id:1,home:"real",away:"bayern",hg:2,ag:1,status:"Beendet",time:"FT",date:"09.12.2026",scorers:"Mbappé 24′ · Vinícius 68′ · Kane 77′"},
 {id:2,home:"barca",away:"psg",hg:1,ag:1,status:"Beendet",time:"FT",date:"09.12.2026",scorers:"Yamal 31′ · Dembélé 62′"},
 {id:3,home:"liverpool",away:"milan",hg:0,ag:0,status:"Beispiel",time:"–",date:"25.12.2026",scorers:""},
 {id:4,home:"ajax",away:"inter",hg:null,ag:null,status:"Geplant",time:"20:00",date:"26.12.2026",scorers:""},
 {id:5,home:"manutd",away:"juve",hg:null,ag:null,status:"Geplant",time:"21:00",date:"27.12.2026",scorers:""}
 ];
-const table=[
+let table=[
 ["Real Madrid",16,6,5,1,0,"17:6",11],["Liverpool",15,6,5,0,1,"14:5",9],["Bayern München",13,6,4,1,1,"15:8",7],["FC Barcelona",12,6,4,0,2,"16:9",7],["Inter",11,6,3,2,1,"9:5",4],["AC Milan",10,6,3,1,2,"10:7",3],["Paris Saint-Germain",9,6,2,3,1,"11:8",3],["Ajax",8,6,2,2,2,"8:8",0],["Juventus",7,6,2,1,3,"7:9",-2],["Manchester United",6,6,2,0,4,"6:11",-5]
 ];
 const state={page:"home",club:"real",filter:"Alle",search:""};
@@ -47,3 +47,23 @@ app.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand">✦
 app.addEventListener("click",e=>{const p=e.target.closest("[data-page]");if(p){state.page=p.dataset.page;state.search="";render();return;}const f=e.target.closest("[data-filter]");if(f){state.filter=f.dataset.filter;render();return;}const c=e.target.closest("[data-club]");if(c){state.club=c.dataset.club;state.page="club";render();}});
 app.addEventListener("input",e=>{if(e.target.id==="search"){state.search=e.target.value;const pos=e.target.selectionStart;render();const input=document.querySelector("#search");input?.focus();input?.setSelectionRange(pos,pos);}});
 render();
+
+async function loadOfficialData(){
+ try {
+  const keys=["teams","fixtures","standings","scorers"];
+  const responses=await Promise.all(keys.map(k=>fetch("/api/ucl/"+k)));
+  const payloads=await Promise.all(responses.map(r=>r.json()));
+  const failed=payloads.find(p=>!p.available);
+  if(failed) throw new Error(failed.message||"Datenquelle nicht verfügbar");
+  const teams=payloads[0].data.teams||[];
+  clubs=teams.map(t=>({id:String(t.id),logo:0,crest:t.crest,name:t.shortName||t.name,country:t.area?.name||"",stadium:t.venue||"Nicht angegeben",founded:t.founded||"—",titles:null,color:"#315bd6",players:[]}));
+  const hasTeam=id=>clubs.some(c=>c.id===String(id));
+  matches=(payloads[1].data.matches||[]).filter(m=>hasTeam(m.homeTeam?.id)&&hasTeam(m.awayTeam?.id)).map(m=>({id:m.id,home:String(m.homeTeam.id),away:String(m.awayTeam.id),hg:m.score?.fullTime?.home,ag:m.score?.fullTime?.away,status:m.status==="FINISHED"?"Beendet":(["IN_PLAY","PAUSED","LIVE"].includes(m.status)?"Live":"Geplant"),time:m.utcDate?new Date(m.utcDate).toLocaleTimeString("de-CH",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Zurich"}):"—",date:m.utcDate?new Date(m.utcDate).toLocaleDateString("de-CH",{timeZone:"Europe/Zurich"}):"—",scorers:""}));
+  table=(payloads[2].data.standings?.[0]?.table||[]).map(r=>[r.team.shortName||r.team.name,r.points,r.playedGames,r.won,r.draw,r.lost,r.goalsFor+":"+r.goalsAgainst,r.goalDifference]);
+  window.officialScorers=payloads[3].data.scorers||[];
+  window.uclDataUpdatedAt=new Date().toISOString();
+  render();
+ } catch(error) { console.warn("Champions-League-Daten nicht verfügbar:",error.message); }
+}
+loadOfficialData();
+setInterval(loadOfficialData,60000);
