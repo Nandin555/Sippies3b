@@ -1,22 +1,29 @@
 name: Refresh Champions League data
-
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
-
+permissions:
+  contents: read
+concurrency:
+  group: sippies3b-sync
+  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
-      - name: Wake service and refresh provider cache
+      - name: Refresh actual provider data
         env:
           SYNC_SECRET: ${{ secrets.SIPPIES3B_SYNC_SECRET }}
         run: |
           if [ -z "$SYNC_SECRET" ]; then
-            echo "SIPPIES3B_SYNC_SECRET is not configured; skipping refresh."
-            exit 0
+            echo "::error::SIPPIES3B_SYNC_SECRET is not configured"
+            exit 1
           fi
-          curl --fail --silent --show-error --retry 3 --retry-delay 10 \
+          curl --fail-with-body --silent --show-error --connect-timeout 30 --max-time 180 \
+            --retry 1 --retry-delay 20 --retry-max-time 200 \
+            --output /tmp/sippies-sync.json -X POST \
             -H "x-sync-secret: $SYNC_SECRET" \
             https://sippies3b-app.onrender.com/api/ucl/sync
+          node -e 'const j=require("/tmp/sippies-sync.json"); if(!j.fresh) process.exit(1); console.log("Provider refresh verified")'
