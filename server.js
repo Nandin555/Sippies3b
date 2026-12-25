@@ -131,10 +131,13 @@ function normalizeFootballScorers(json) {
   }));
 }
 async function findOpenLigaLeague() {
-  if (openLigaLeague) return openLigaLeague;
+  if (openLigaLeague && Number(openLigaLeague.leagueSeason) === SEASON) return openLigaLeague;
   const leagues = await requestJson("https://api.openligadb.de/getavailableleagues");
-  openLigaLeague = (leagues || []).find(x => /uefa champions league|champions league/i.test(x.leagueName || "")) || null;
-  if (!openLigaLeague) throw new Error("OpenLigaDB listet derzeit keinen Champions-League-Wettbewerb");
+  const candidates = (leagues || [])
+    .filter(x => /uefa champions league|champions league/i.test(x.leagueName || "") && Number(x.leagueSeason) <= SEASON)
+    .sort((a,b) => Number(b.leagueSeason) - Number(a.leagueSeason));
+  openLigaLeague = candidates.find(x => Number(x.leagueSeason) === SEASON) || candidates[0] || null;
+  if (!openLigaLeague) throw new Error("OpenLigaDB listet keinen passenden Champions-League-Wettbewerb");
   return openLigaLeague;
 }
 async function getOpenLigaFixtures() {
@@ -166,6 +169,19 @@ const providers = {
     scorers: async () => normalizeFootballScorers(await footballData("/competitions/CL/scorers"))
   },
   "OpenLigaDB": {
+    teams: async () => {
+      const fixtures = await getOpenLigaFixtures();
+      const teams = new Map();
+      for (const match of fixtures) {
+        for (const team of [match.homeTeam, match.awayTeam]) {
+          if (team && team.id && !teams.has(team.id)) teams.set(team.id, {
+            id: team.id, externalId: team.id, name: team.name, shortName: team.name,
+            crest: team.crest || null, country: "", venue: "", founded: null
+          });
+        }
+      }
+      return [...teams.values()];
+    },
     fixtures: getOpenLigaFixtures
   }
 };
