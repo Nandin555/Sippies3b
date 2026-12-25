@@ -60,3 +60,10 @@ Solange Server läuft: Sync alle 5 Minuten, GET-Anfragen teilen ausstehende Prov
 - POST `/api/ucl/sync`: nur mit `x-sync-secret`; keine Schlüssel in URLs
 
 Tests prüfen künstliche Ausfälle, Limits, fehlende Schlüssel, Cache, Neustart, Konflikte, Doppelungen, Saisonprüfung und externe Speicheradapter. Testdaten werden nur in Tests verwendet, niemals angezeigt.
+
+## Benutzeroberfläche und Bildquellen
+
+Eigenständiges responsives Dark-Mode-Design. Barlow, Barlow Semi Condensed und Barlow Condensed werden über Fontsource lokal ausgeliefert (SIL Open Font License). Favoriten werden nur im Browser gespeichert; keine Konten und keine Datenbank für Favoriten nötig. Manuelle Aktualisierung prüft den Backend-Cache; sie umgeht nicht das Anfragebudget.
+
+- Wettbewerbszeichen: [UEFA Champions League logo no text.svg](https://commons.wikimedia.org/wiki/File:UEFA_Champions_League_logo_no_text.svg), UEFA; auf Commons als Public Domain (PD-textlogo) gekennzeichnet, markenrechtliche Hinweise beachten. Sippies3b ist keine offizielle UEFA-App.
+- Pokalfoto: [2005 Champions League trophy in Anfield museum.jpg](https://commons.wikimedia.org/wiki/File:2005_Champions_League_trophy_in_Anfield_museum.jpg), Jprw, CC0 1.0. Historische Aufnahme, keine Behauptung über den Pokal der aktuellen Saison. Es wird per CSS in die Oberfläche eingebettet.

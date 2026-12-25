@@ -1,110 +1,192 @@
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-500.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/barlow/latin-700.css";
+import "@fontsource/barlow-semi-condensed/latin-600.css";
+import "@fontsource/barlow-semi-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "./style.css";
-let clubs=[],matches=[],table=[],scorerRows=[],meta={},resourceStatus={};
-const state={page:"home",club:null,match:null,filter:"Alle",search:"",round:"Alle"};
+import {esc,dayKey,dateTime,byDate,validResult,clubMatches,clubForm,selectMatches,readFavourites,writeFavourites,stageNames,statusName} from "./ui-data.js";
+
 const app=document.querySelector("#app");
-const esc=value=>String(value??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let clubs=[],matches=[],table=[],scorerRows=[],meta={},resourceStatus={},ready=false,refreshing=false,networkError=false;
+let favourites;try{favourites=readFavourites(localStorage);}catch{favourites=new Set();}
+const state={page:"home",club:null,match:null,filter:"Alle",search:"",phase:"Alle",round:"Alle",limit:36,more:false,source:false,notice:""};
+const iconPaths={
+ home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 18h2"/>',
+ table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M8 4v16M16 4v16"/>',
+ teams:'<path d="M12 22s8-3.5 8-11V5l-8-3-8 3v6c0 7.5 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+ star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>',
+ users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M17 3.2a4 4 0 0 1 0 7.6"/>',
+ chart:'<path d="M4 3v17h17M8 16v-5M13 16V6M18 16v-8"/>',
+ trophy:'<path d="M8 21h8M12 17v4M7 3h10v9a5 5 0 0 1-10 0zM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+ refresh:'<path d="M20 7v5h-5M4 17v-5h5M20 12A8 8 0 0 0 6 6M4 12a8 8 0 0 0 14 6"/>',
+ arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+ back:'<path d="M19 12H5m6-6-6 6 6 6"/>',
+ chevron:'<path d="m9 18 6-6-6-6"/>',
+ more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ close:'<path d="m6 6 12 12M18 6 6 18"/>'
+};
+function icon(name,cls=""){return '<svg class="icon '+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||"")+'</svg>';}
+const nav=[["home","home","Home"],["matches","calendar","Spiele"],["table","table","Tabelle"],["clubs","teams","Teams"],["favorites","star","Favoriten"],["players","users","Spieler"],["stats","chart","Statistiken"],["history","trophy","Rekorde"]];
+const clubById=id=>clubs.find(c=>String(c.id)===String(id));
+const clubFor=t=>clubById(t?.id)||t||{name:"Unbekannt"};
+const seasonLabel=()=>meta.season?meta.season+"/"+String(meta.season+1).slice(-2):"—";
 const initials=n=>String(n||"?").split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join("").toUpperCase();
-const crest=c=>{
+function crest(c,cls=""){
  const name=c?.name||"Unbekannt",url=c?.crest;
  const safe=typeof url==="string"&&(/^https:\/\//i.test(url)||/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(url));
- return '<span class="crest'+(safe?'':' crest-fallback')+'" aria-label="Wappen '+esc(name)+'">'+(safe?'<img src="'+esc(url)+'" alt="Wappen '+esc(name)+'" data-fallback="'+esc(initials(name))+'" loading="lazy" referrerpolicy="no-referrer">':esc(initials(name)))+'</span>';
-};
+ return '<span class="crest '+cls+(safe?'':' crest-fallback')+'" aria-label="Wappen '+esc(name)+'">'+(safe?'<img src="'+esc(url)+'" alt="" data-fallback="'+esc(initials(name))+'" loading="lazy" decoding="async" referrerpolicy="no-referrer">':esc(initials(name)))+'</span>';
+}
 app.addEventListener("error",e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.dataset.fallback){const p=img.parentElement;p.classList.add("crest-fallback");p.textContent=img.dataset.fallback;}},true);
-const clubById=id=>clubs.find(c=>c.id===id);
-const clubFor=t=>clubById(t?.id)||t||{name:"Unbekannt"};
-const nav=[["home","⌂","Übersicht"],["matches","▣","Spiele"],["table","▤","Tabelle"],["clubs","♧","Clubs"],["players","♙","Spieler"],["stats","◷","Statistiken"],["history","✦","Rekorde"]];
-const seasonLabel=()=>meta.season?meta.season+"/"+String(meta.season+1).slice(-2):"—";
-const dateTime=(value,opts)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString("de-CH",{timeZone:"Europe/Zurich",...opts}):"—";
-const empty=msg=>'<p class="notice">'+esc(msg||"Daten nicht verfügbar")+'</p>';
-const stageNames={LEAGUE:"Ligaphase",GROUP:"Gruppenphase",PLAYOFF:"K.-o.-Play-offs",ROUND_OF_16:"Achtelfinale",QUARTER_FINAL:"Viertelfinale",SEMI_FINAL:"Halbfinale",FINAL:"Finale",QUALIFYING:"Qualifikation"};
-const statusName={FINISHED:"Beendet",LIVE:"Live",SCHEDULED:"Geplant",POSTPONED:"Verschoben",CANCELLED:"Abgesagt",SUSPENDED:"Unterbrochen",UNKNOWN:"Status unbekannt"};
-function heading(title,sub,kicker){return '<div class="page-heading"><div><small>'+esc(kicker)+'</small><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div><div class="season">✦ UEFA CHAMPIONS LEAGUE<br><span>SAISON '+esc(seasonLabel())+'</span></div></div>';}
+const favHas=id=>favourites.has(String(id));
+function favButton(c){const on=favHas(c.id);return '<button class="star-button '+(on?"selected":"")+'" data-fav="'+esc(c.id)+'" aria-label="'+esc(on?c.name+" aus Favoriten entfernen":c.name+" als Favorit speichern")+'" aria-pressed="'+on+'">'+icon("star")+'</button>';}
+const activePage=()=>state.page==="club"?"clubs":state.page==="match"?"matches":state.page;
+const navButton=([id,symbol,name])=>'<button data-page="'+id+'" class="nav-item '+(activePage()===id?"active":"")+'" '+(activePage()===id?'aria-current="page"':'')+'>'+icon(symbol)+'<span>'+name+'</span></button>';
+const heading=(title,sub="")=>'<header class="page-heading"><h1>'+esc(title)+'</h1>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</header>';
+const linkButton=(page,label)=>'<button class="text-link" data-page="'+page+'">'+esc(label)+icon("arrow")+'</button>';
+function section(title,subtitle="",action=""){return '<div class="section-head"><div><h2>'+esc(title)+'</h2>'+(subtitle?'<p>'+esc(subtitle)+'</p>':'')+'</div>'+action+'</div>';}
+const empty=(title,msg="",action="")=>'<div class="empty-state">'+icon("info")+'<div><strong>'+esc(title)+'</strong>'+(msg?'<p>'+esc(msg)+'</p>':'')+'</div>'+action+'</div>';
+const skeleton=(n=3)=>'<div class="skeleton-grid" aria-label="Daten werden geladen" role="status">'+Array.from({length:n},()=>'<div class="skeleton"><i></i><i></i><i></i></div>').join("")+'</div>';
+const unavailable=(message)=>!ready?skeleton(2):empty(message,networkError?"Verbindung überprüfen und erneut versuchen.":"Die verbundenen Datenquellen liefern diese Information derzeit nicht.",networkError?'<button class="secondary" data-refresh>Erneut versuchen</button>':"");
+const stageLabel=m=>stageNames[m.stage]||"Champions League";
+const resultScore=m=>[m.score?.fullTime?.home,m.score?.fullTime?.away];
+function matchBadge(m){
+ const stale=resourceStatus.fixtures?.stale;
+ const isLive=m.status==="LIVE"&&!stale;
+ const text=isLive?"LIVE":m.status==="LIVE"?"Zuletzt live":statusName[m.status]||"Status unbekannt";
+ return '<span class="match-status '+(isLive?"is-live":m.status==="FINISHED"?"is-finished":"")+'">'+(isLive?'<i></i>':'')+esc(text)+(isLive&&m.elapsed!=null?" "+esc(m.elapsed)+"′":"")+'</span>';
+}
 function matchCard(m){
- const h=clubFor(m.homeTeam),a=clubFor(m.awayTeam);
- const badge=m.status==="LIVE"&&!resourceStatus.fixtures?.stale?"LIVE":m.status==="LIVE"?"Zuletzt live":(statusName[m.status]||"Status unbekannt");
- return '<article class="match-card"><div class="match-top"><b class="'+(badge==="LIVE"?"live":"")+'">'+esc(stageNames[m.stage]||"Champions League")+'</b><span>'+esc(dateTime(m.utcDate,{dateStyle:"short",timeStyle:"short"}))+' · '+esc(badge)+(m.status==="LIVE"&&m.elapsed!=null?" · "+esc(m.elapsed)+"′":"")+'</span></div>'+
- [[h,m.score?.fullTime?.home],[a,m.score?.fullTime?.away]].map(([t,g])=>'<div class="match-line">'+crest(t)+'<button class="team-link" data-club="'+esc(t.id)+'">'+esc(t.name)+'</button><strong>'+esc(g??"–")+'</strong></div>').join("")+
- '<div class="match-foot">'+esc(m.round||stageNames[m.stage]||"Hauptrunde")+' <button data-match="'+esc(m.id)+'">Details →</button></div>'+(m.conflict?'<p class="hint">Quellenabweichung – Ergebnis wird geprüft.</p>':'')+'</article>';
+ const home=clubFor(m.homeTeam),away=clubFor(m.awayTeam),[h,a]=resultScore(m);
+ return '<article class="match-card" data-match="'+esc(m.id)+'"><div class="match-meta"><span>'+esc(stageLabel(m))+(m.round!=null?" · "+esc(m.round):"")+'</span>'+matchBadge(m)+'</div><div class="match-teams"><button class="match-team" data-club="'+esc(home.id)+'">'+crest(home)+'<span>'+esc(home.name)+'</span></button><div class="scorebox">'+(h!=null&&a!=null?'<strong>'+esc(h)+'<span>:</span>'+esc(a)+'</strong>':'<strong class="time">'+esc(dateTime(m.utcDate,{hour:"2-digit",minute:"2-digit"}))+'</strong>')+'<small>'+esc(dateTime(m.utcDate,{day:"2-digit",month:"short"}))+'</small></div><button class="match-team" data-club="'+esc(away.id)+'">'+crest(away)+'<span>'+esc(away.name)+'</span></button></div><div class="match-bottom"><span>'+ (m.conflict?"Quellenabweichung – Ergebnis wird geprüft":esc(dateTime(m.utcDate,{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))+" Uhr")+'</span><button data-match="'+esc(m.id)+'" class="match-detail">Details '+icon("chevron")+'</button></div></article>';
 }
-function matchGrid(rows){return rows.length?'<div class="match-grid">'+rows.map(matchCard).join("")+'</div>':empty();}
-function tableHTML(rows){
- if(!rows.length)return empty("Ligatabelle nicht verfügbar.");
- const groups=resourceStatus.standings?.data||[];
- const derived=resourceStatus.standings?.derived||groups.some(g=>g.derived);
- return '<div class="table-wrap"><table><thead><tr><th>#</th><th>Verein</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>TD</th><th>Pkt</th></tr></thead><tbody>'+
- rows.map(r=>'<tr><td><i class="rank '+(!derived&&r.position<=8?"green":!derived&&r.position<=24?"blue":"")+'">'+esc(r.position??"=")+'</i></td><td><button class="table-club team-link" data-club="'+esc(r.team.id)+'">'+crest(clubFor(r.team))+esc(clubFor(r.team).name)+'</button></td><td>'+esc(r.playedGames)+'</td><td>'+esc(r.won)+'</td><td>'+esc(r.draw)+'</td><td>'+esc(r.lost)+'</td><td>'+esc(r.goalsFor)+':'+esc(r.goalsAgainst)+'</td><td>'+esc(r.goalDifference)+'</td><td><b>'+esc(r.points)+'</b></td></tr>').join("")+'</tbody></table></div>'+
- (derived?'<p class="hint">Vorläufig aus den verfügbaren Ligaphasenresultaten berechnet; nicht die offizielle UEFA-Tabelle. Bei nicht auflösbaren Gleichständen erscheint =. Disziplinar- und Koeffizientenkriterien fehlen.</p>':'');
+const matchGrid=rows=>rows.length?'<div class="match-grid">'+rows.map(matchCard).join("")+'</div>':unavailable("Keine Partien verfügbar");
+function formHTML(id){
+ const list=clubForm(matches,id);
+ return list.length?'<div class="form-dots" aria-label="Form, älteste bis neueste: '+esc(list.map(x=>x.result).join(", "))+'">'+list.map(x=>'<span class="form-'+x.result.toLowerCase()+'" title="'+esc(x.result==="S"?"Sieg":x.result==="U"?"Unentschieden":"Niederlage")+'">'+x.result+'</span>').join("")+'</div>':'<span class="muted">—</span>';
 }
-function scorers(){return scorerRows.length?scorerRows.slice(0,20).map((p,i)=>'<div class="scorer"><span>'+esc(i+1)+'</span>'+crest(clubFor(p.team))+'<b>'+esc(p.player?.name)+'<small>'+esc(clubFor(p.team).name)+(p.assists!=null?' · '+esc(p.assists)+' Assists':'')+'</small></b><strong>'+esc(p.goals)+'</strong></div>').join(""):empty("Torschützen nicht verfügbar.");}
-function playerList(rows){return rows.length?'<div class="player-list">'+rows.map(p=>'<div class="player"><i>'+esc(initials(p.name))+'</i><b>'+esc(p.name)+'<small><span class="mini-club">'+crest(p.club)+' '+esc(p.club.name)+'</span>'+ (p.position?' · '+esc(p.position):'')+(p.goals!=null?' · '+esc(p.goals)+' Tore':'')+'</small></b></div>').join("")+'</div>':empty("Spielerinformationen nicht verfügbar.");}
-const allPlayers=()=>clubs.flatMap(c=>{const squad=(c.squad||[]).map(p=>({...p,club:c}));const scorers=scorerRows.filter(p=>p.team.id===c.id).map(p=>({...p.player,club:c,goals:p.goals,assists:p.assists}));return [...squad,...scorers.filter(p=>!squad.some(s=>s.name===p.name))];});
+const derivedTable=()=>resourceStatus.standings?.derived||resourceStatus.standings?.data?.some(g=>g.derived);
+function tableHTML(rows,compact=false){
+ if(!rows.length)return unavailable("Ligatabelle nicht verfügbar");
+ const modern=meta.season>=2024;
+ return '<div class="table-scroll" tabindex="0" role="region" aria-label="Ligatabelle horizontal scrollbar"><table class="'+(compact?"compact":"full-table")+'"><thead><tr><th>Rang</th><th>Verein</th><th>Sp</th>'+(!compact?'<th>S</th><th>U</th><th>N</th><th>Tore</th>':'')+'<th>TD</th><th>Pkt</th>'+(!compact?'<th>Form</th>':'')+'</tr></thead><tbody>'+rows.map(r=>{
+  const zone=modern&&r.position!=null?(r.position<=8?"direct":r.position<=24?"playoff":""):"";
+  const c=clubFor(r.team);
+  return '<tr class="'+zone+'"><td><span class="rank">'+esc(r.position??"=")+'</span></td><td><button class="table-club" data-club="'+esc(c.id)+'">'+crest(c)+'<span>'+esc(c.name)+'</span></button></td><td>'+esc(r.playedGames)+'</td>'+(!compact?'<td>'+esc(r.won)+'</td><td>'+esc(r.draw)+'</td><td>'+esc(r.lost)+'</td><td>'+esc(r.goalsFor)+':'+esc(r.goalsAgainst)+'</td>':'')+'<td>'+esc(r.goalDifference>0?"+"+r.goalDifference:r.goalDifference)+'</td><td class="points">'+esc(r.points)+'</td>'+(!compact?'<td>'+formHTML(c.id)+'</td>':'')+'</tr>';
+ }).join("")+'</tbody></table></div>'+(!compact&&modern?'<div class="legend"><span><i class="direct"></i> 1–8 · Achtelfinale</span><span><i class="playoff"></i> 9–24 · Play-offs</span><span>25–36 · Ausgeschieden</span></div>':'')+(derivedTable()?'<p class="disclaimer">'+icon("info")+' Vorläufige Tabelle aus Community-Resultaten, nicht offiziell. '+(!compact?"Gleichstände: =; Disziplinar- und Koeffizientenkriterien fehlen.":"")+'</p>':'');
+}
+function scorerList(limit=10){return scorerRows.length?'<div class="scorer-list">'+scorerRows.slice(0,limit).map((p,i)=>'<div class="scorer"><span class="muted">'+(i+1)+'</span>'+crest(clubFor(p.team))+'<div><strong>'+esc(p.player?.name)+'</strong><small>'+esc(clubFor(p.team).name)+(p.assists!=null?" · "+esc(p.assists)+" Assists":"")+'</small></div><strong class="scorer-number">'+esc(p.goals)+'</strong></div>').join("")+'</div>':unavailable("Torschützen nicht verfügbar");}
+function allPlayers(){return clubs.flatMap(c=>{const squad=(c.squad||[]).map(p=>({...p,club:c}));const top=scorerRows.filter(p=>p.team?.id===c.id).map(p=>({...p.player,club:c,goals:p.goals,assists:p.assists}));return [...squad,...top.filter(p=>!squad.some(s=>s.name===p.name))];});}
+function playerList(rows){return rows.length?'<div class="player-list">'+rows.map(p=>'<div class="player"><span class="avatar">'+esc(initials(p.name))+'</span><div><strong>'+esc(p.name)+'</strong><small>'+esc(p.club.name)+(p.position?' · '+esc(p.position):'')+(p.goals!=null?' · '+esc(p.goals)+' Tore':'')+'</small></div>'+crest(p.club)+'</div>').join("")+'</div>':unavailable("Spielerinformationen nicht verfügbar");}
 const searchMatches=text=>String(text).toLowerCase().includes(state.search.toLowerCase());
-function statusHTML(){
- const entries=Object.entries(resourceStatus),used=[...new Set(entries.filter(([,v])=>v.available&&v.provider).map(([,v])=>v.provider))];
- if(!entries.length)return "Datenquellen werden geprüft …";
- const times=entries.map(([,v])=>v.updatedAt).filter(Boolean).sort();
- const providers=meta.providers||{};
- const unavailable=Object.entries(providers).filter(([,v])=>!v.configured||v.error).map(([n])=>n);
- const oldest=times[0],newest=times.at(-1);
- return esc(used.length?"Daten: "+used.join(" · ")+(newest?" | Aktualisiert: "+dateTime(newest,{dateStyle:"short",timeStyle:"short"}):"")+(oldest!==newest?" | Unterschiedlicher Datenstand":""):"Keine bestätigten Daten")+
- (entries.some(([,v])=>v.stale)?" | Gespeicherter Stand":"")+
- (entries.some(([,v])=>!v.available)?" | Daten teilweise nicht verfügbar":"")+
- (meta.conflicts?" | "+esc(meta.conflicts)+" Quellenabweichung(en)":"")+
- (unavailable.length?" | Eingeschränkt: "+esc(unavailable.join(", ")):"")+
- (used.includes("OpenLigaDB")?' | <a href="https://www.openligadb.de/" target="_blank" rel="noopener noreferrer">OpenLigaDB (ODbL)</a>':"");
+const searchField=(placeholder)=>'<label class="search-field">'+icon("search")+'<input id="search" type="text" inputmode="search" autocomplete="off" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder)+'" value="'+esc(state.search)+'"></label>';
+function statusSummary(){
+ const entries=Object.values(resourceStatus),used=[...new Set(entries.filter(v=>v.available&&v.provider).map(v=>v.provider))];
+ const times=entries.map(v=>v.updatedAt).filter(Boolean).sort();
+ const newest=times.at(-1);
+ const stale=entries.some(v=>v.stale);
+ return {used,stale,newest,limited:entries.some(v=>!v.available),providers:meta.providers||{}};
 }
-function render(){
- let content="";
- if(state.page==="home"){
-  const now=Date.now(),active=matches.filter(m=>m.status==="LIVE"),upcoming=matches.filter(m=>m.status==="SCHEDULED"&&Date.parse(m.utcDate)>=now),recent=matches.filter(m=>m.status==="FINISHED").reverse();
-  content=heading("Die Königsklasse.","Alles zur UEFA Champions League – an einem Ort.","DEIN MATCHCENTER")+'<section class="hero"><div><small>✦ THE HOME OF THE CHAMPIONS LEAGUE</small><h2>Eine Bühne.<br><em>Europas Beste.</em></h2><p>Verfolge Resultate, Tabellen, Clubs und Spieler der Königsklasse.</p><button class="primary" data-page="matches">Spiele entdecken →</button></div><div class="ball">✦</div></section><div class="section-head"><div><small>JETZT & DEMNÄCHST</small><h2>Spiele im Fokus</h2></div><button data-page="matches">Alle Spiele →</button></div>'+matchGrid([...active,...upcoming,...recent].slice(0,3))+'<div class="columns"><section><div class="section-head"><h2>Ligaphase</h2><button data-page="table">Tabelle →</button></div>'+tableHTML(table.slice(0,5))+'</section><section><div class="section-head"><h2>Top-Torschützen</h2><button data-page="stats">Alle Stats →</button></div>'+scorers()+'</section></div>';
- }
- if(state.page==="matches"){
-  const rounds=[...new Set(matches.map(m=>m.stage).filter(Boolean))];
-  content=heading("Alle Matches.","Resultate und kommende Begegnungen in Schweizer Lokalzeit.","SPIELPLAN")+'<div class="filters">'+["Alle","Live","Beendet","Geplant","Verschoben","Abgesagt","Unterbrochen","Status unbekannt"].map(x=>'<button class="'+(state.filter===x?"chosen":"")+'" data-filter="'+esc(x)+'">'+esc(x)+'</button>').join("")+'</div><label class="phase-filter">Phase <select id="round"><option value="Alle">Alle Phasen</option>'+rounds.map(x=>'<option value="'+esc(x)+'" '+(x===state.round?"selected":"")+'>'+esc(stageNames[x]||x)+'</option>').join("")+'</select></label>'+matchGrid(matches.filter(m=>(state.filter==="Alle"||statusName[m.status]===state.filter)&&(state.round==="Alle"||m.stage===state.round)));
- }
- if(state.page==="table")content=heading("Die Ligaphase.","Der Weg in die K.-o.-Phase.","RANGLISTE")+tableHTML(table);
- if(state.page==="clubs"){const rows=clubs.filter(c=>searchMatches(c.name+" "+(c.country||"")));content=heading("Die Clubs.","Entdecke die teilnehmenden Teams und verfügbare Kader.","ALLE VEREINE")+'<input class="search" id="search" placeholder="Club oder Land suchen …" value="'+esc(state.search)+'">'+(rows.length?'<div class="club-grid">'+rows.map(c=>'<button class="club-card" data-club="'+esc(c.id)+'">'+crest(c)+'<span><b>'+esc(c.name)+'</b><small>'+esc([c.country,c.founded].filter(Boolean).join(" · ")||"")+'</small></span><strong>—<small>CL-Titel</small></strong>↗</button>').join("")+'</div>':empty("Keine Clubs gefunden."));}
- if(state.page==="players")content=heading("Die Stars.","Verfügbare Spieler der Champions League.","ALLE SPIELER")+'<input class="search" id="search" placeholder="Spieler oder Club suchen …" value="'+esc(state.search)+'">'+playerList(allPlayers().filter(p=>searchMatches(p.name+" "+p.club.name)));
- if(state.page==="stats"){
-  const finished=matches.filter(m=>m.status==="FINISHED"&&!m.conflict&&m.score?.fullTime?.home!=null&&m.score?.fullTime?.away!=null);
-  const stat=[["TORE",finished.length?finished.reduce((n,m)=>n+m.score.fullTime.home+m.score.fullTime.away,0):"—","In erfassten beendeten Spielen"],["ASSISTS","—","Gesamtwert nicht verfügbar"],["CLEAN SHEETS",finished.length?finished.reduce((n,m)=>n+Number(m.score.fullTime.home===0)+Number(m.score.fullTime.away===0),0):"—","In erfassten beendeten Spielen"],["SPIELE",matches.length||"—","Erfasste Begegnungen"]];
-  content=heading("Zahlen & Fakten.","Aus den verfügbaren Wettbewerbsdaten.","STATISTIKEN")+'<div class="stat-grid">'+stat.map(x=>'<div class="stat"><small>'+esc(x[0])+'</small><b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></div>').join("")+'</div><div class="columns"><section><h2>Top-Torschützen</h2>'+scorers()+'</section><section><h2>Meiste CL-Titel</h2>'+empty("Historische Titeldaten nicht verfügbar.")+'</section></div>';
- }
- if(state.page==="history")content=heading("Die Rekordhalter.","Champions-League-Geschichte.","GESCHICHTE")+empty("Historische Titelstatistiken stehen über die verbundenen Datenquellen derzeit nicht zur Verfügung.");
- if(state.page==="club"){const c=clubById(state.club);content=c?'<button class="back" data-page="clubs">← Alle Clubs</button>'+heading(c.name,[c.country,c.founded&&"Gegründet "+c.founded].filter(Boolean).join(" · "),"CLUBPROFIL")+'<div class="club-hero">'+crest(c)+'<div><h2>'+esc(c.name)+'</h2><p>'+esc(c.venue||"Stadion nicht verfügbar")+'</p></div><aside><small>CHAMPIONS-LEAGUE-TITEL</small><b>—</b></aside></div><div class="columns"><section><h2>'+(c.squad?.length?"Kader":"Verfügbare Spielerinformationen")+'</h2>'+playerList(allPlayers().filter(p=>p.club.id===c.id))+'</section><section><h2>Club-Fakten</h2><div class="stat"><small>GEGRÜNDET</small><b>'+esc(c.founded)+'</b></div><div class="stat"><small>STADION</small><b>'+esc(c.venue)+'</b></div></section></div><h2>Begegnungen</h2>'+matchGrid(matches.filter(m=>m.homeTeam.id===c.id||m.awayTeam.id===c.id)):empty("Club nicht mehr verfügbar.");
- }
- if(state.page==="match"){const m=matches.find(x=>x.id===state.match);content='<button class="back" data-page="matches">← Alle Spiele</button>'+(m?heading(m.homeTeam.name+" – "+m.awayTeam.name,dateTime(m.utcDate,{dateStyle:"full",timeStyle:"short"}),"MATCHCENTER")+matchGrid([m])+'<div class="stat"><small>STADION</small><b>'+esc(m.venue)+'</b></div>'+empty("Aufstellungen, Spielereignisse und detaillierte Matchstatistiken sind für dieses Spiel nicht verfügbar."):empty());}
- app.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand">✦ SIPPIES<span>3B</span><small>CHAMPIONS LEAGUE</small></div><small class="nav-label">MENU</small><nav>'+nav.map(n=>'<button class="nav-item '+(state.page===n[0]||(state.page==="club"&&n[0]==="clubs")||(state.page==="match"&&n[0]==="matches")?"active":"")+'" data-page="'+n[0]+'"><i>'+n[1]+'</i>'+n[2]+'</button>').join("")+'</nav><div class="side-foot">SIPPIES3B<small>Informatik · Schulprojekt</small></div></aside><main class="main"><div class="content"><div class="data-status" id="data-status">'+statusHTML()+'</div>'+content+'<footer>Sippies3b · Unabhängiges Schulprojekt <span>Keine offizielle UEFA-App</span></footer></div></main></div>';
+function dataStatus(){
+ const p=statusSummary();
+ const text=!ready?"Daten werden geladen":networkError&&!p.used.length?"Verbindung fehlgeschlagen":p.stale?"Gespeicherter Stand":p.used.length?"Datenstand "+dateTime(p.newest,{hour:"2-digit",minute:"2-digit"}):"Daten nicht verfügbar";
+ return '<div class="header-actions"><button class="data-trigger" data-source aria-expanded="'+state.source+'"><i class="status-dot '+(!ready?"loading":networkError||p.stale||!p.used.length?"warning":"")+'"></i><span>'+esc(text)+'</span>'+icon("info")+'</button><button class="icon-button refresh '+(refreshing?"spinning":"")+'" data-refresh aria-label="Daten aktualisieren" '+(refreshing?'disabled aria-busy="true"':'')+'>'+icon("refresh")+'</button><button class="icon-button global-search" data-search aria-label="Teams suchen">'+icon("search")+'</button><button class="icon-button more-toggle" data-more aria-label="Weitere Bereiche" aria-expanded="'+state.more+'">'+icon("more")+'</button></div>';
 }
-app.addEventListener("click",e=>{const p=e.target.closest("[data-page]");if(p){state.page=p.dataset.page;state.search="";render();return;}const f=e.target.closest("[data-filter]");if(f){state.filter=f.dataset.filter;render();return;}const c=e.target.closest("[data-club]");if(c&&clubById(c.dataset.club)){state.club=c.dataset.club;state.page="club";render();return;}const m=e.target.closest("[data-match]");if(m){state.match=m.dataset.match;state.page="match";render();}});
-app.addEventListener("input",e=>{if(e.target.id==="search"){state.search=e.target.value;const pos=e.target.selectionStart;render();const input=document.querySelector("#search");input?.focus();input?.setSelectionRange(pos,pos);}});
-app.addEventListener("change",e=>{if(e.target.id==="round"){state.round=e.target.value;render();}});
-let refreshing=false;
-async function fetchJson(url){const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(90_000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();}
-async function loadOfficialData(){
- if(refreshing)return;refreshing=true;
+function sourceDetails(){
+ if(!state.source)return "";
+ const p=statusSummary();
+ return '<div class="source-panel panel" role="region" aria-label="Datenquellen"><div class="section-head"><h2>Datenstand</h2><button class="icon-button" data-source aria-label="Datenstatus schliessen">'+icon("close")+'</button></div><p class="muted">'+(p.newest?"Letzte erfolgreiche Aktualisierung: "+esc(dateTime(p.newest,{dateStyle:"medium",timeStyle:"short"})):"Noch keine bestätigten Daten")+'</p>'+Object.entries(p.providers).map(([n,v])=>'<div class="source-row"><span>'+esc(n)+'</span><small>'+esc(!v.configured?"Schlüssel fehlt":v.error|| (v.lastSuccess?"Verfügbar":"Noch nicht geprüft"))+'</small></div>').join("")+(p.limited?'<p class="disclaimer">Einzelne Statistiken sind nicht verfügbar.</p>':'')+(p.stale?'<p class="disclaimer">Zwischengespeicherte Daten.</p>':'')+(meta.conflicts?'<p class="disclaimer">'+esc(meta.conflicts)+' Quellenabweichung(en).</p>':'')+(p.used.includes("OpenLigaDB")?'<a href="https://www.openligadb.de/" target="_blank" rel="noopener noreferrer">OpenLigaDB (ODbL)</a>':'')+'</div>';
+}
+function clubCard(c){const row=table.find(r=>r.team?.id===c.id);return '<article class="club-card">'+favButton(c)+'<button class="club-card-link" data-club="'+esc(c.id)+'">'+crest(c,'large')+'<strong>'+esc(c.name)+'</strong><small>'+esc(c.country||"")+'</small><span class="club-card-rank">'+(row?'Rang '+esc(row.position??"=")+' · '+esc(row.points)+' Pkt':"Profil öffnen")+' '+icon("chevron")+'</span></button></article>';}
+function favouritesStrip(){const rows=clubs.filter(c=>favHas(c.id));return rows.length?'<div class="favorite-strip">'+rows.map(c=>'<button data-club="'+esc(c.id)+'">'+crest(c)+'<span>'+esc(c.name)+'</span></button>').join("")+'</div>':empty("Deine Lieblingsclubs","Speichere Teams mit dem Stern für schnelleren Zugriff.",'<button class="secondary" data-page="clubs">Teams entdecken '+icon("arrow")+'</button>');}
+function home(){
+ const now=Date.now(),today=matches.filter(m=>dayKey(m.utcDate)===dayKey(now)).sort(byDate),live=matches.filter(m=>m.status==="LIVE"),next=matches.filter(m=>m.status==="SCHEDULED"&&Date.parse(m.utcDate)>=now).sort(byDate),recent=matches.filter(m=>m.status==="FINISHED").sort((a,b)=>byDate(b,a));
+ const focus=[...new Map([...live,...today,...next].map(m=>[m.id,m])).values()].slice(0,3);
+ const fav=clubs.filter(c=>favHas(c.id)),league=matches.filter(m=>m.stage==="LEAGUE"),done=league.filter(validResult);
+ return heading("Champions League",seasonLabel()!=="—"?"Saison "+seasonLabel()+" · Schweizer Lokalzeit":"Schweizer Lokalzeit")+
+ '<section class="hero"><div class="hero-copy"><span class="competition-pill"><img src="/assets/competition-mark.svg" alt=""> UEFA Champions League</span><h2>Europas Königsklasse.</h2><p>'+esc(next[0]?"Nächster Spieltag · "+dateTime(next[0].utcDate,{weekday:"long",day:"numeric",month:"long"}):ready?"Spielplan, Resultate und Tabelle":"Spielplan und Tabelle werden geladen")+'</p><button class="primary" data-page="matches">Zum Spielplan '+icon("arrow")+'</button></div><figure class="hero-art"><img src="/assets/champions-trophy.jpg" alt="Historische Champions-League-Trophäe im Anfield-Museum" fetchpriority="high"><figcaption>Champions-League-Pokal, 2005</figcaption></figure></section>'+
+ '<div class="competition-overview"><div><span>Teams</span><strong>'+esc(ready?clubs.length||"—":"—")+'</strong></div><div><span>Ligaphase</span><strong>'+esc(league.length?done.length+" / "+league.length:"—")+'</strong></div><div><span>Nächstes Spiel</span><strong class="date-number">'+esc(next[0]?dateTime(next[0].utcDate,{day:"numeric",month:"short"}):"—")+'</strong></div></div>'+
+ '<section class="section-block">'+section(today.length?"Heute & demnächst":"Nächste Spiele",ready&&!today.length&&!live.length?"Heute keine Begegnungen":today.length?today.length+" Begegnung"+(today.length!==1?"en":"")+" heute":"",linkButton("matches","Alle Spiele"))+(focus.length?matchGrid(focus):ready?empty("Keine anstehenden Spiele","Sobald Termine verfügbar sind, erscheinen sie hier."):skeleton())+'</section>'+
+ '<div class="dashboard-grid"><section class="panel standings-panel">'+section("Ligatabelle","Top 8",linkButton("table","Alle Teams"))+tableHTML(table.slice(0,8),true)+'</section><section class="panel results-panel">'+section("Letzte Resultate","",linkButton("matches","Spielplan"))+(recent.length?'<div class="recent-list">'+recent.slice(0,4).map(m=>{const [h,a]=resultScore(m);return '<button class="recent-match" data-match="'+esc(m.id)+'"><small>'+esc(dateTime(m.utcDate,{day:"2-digit",month:"2-digit"}))+'</small><div><span>'+crest(clubFor(m.homeTeam))+esc(clubFor(m.homeTeam).name)+'</span><span>'+crest(clubFor(m.awayTeam))+esc(clubFor(m.awayTeam).name)+'</span></div><strong>'+esc(h??"–")+'<br>'+esc(a??"–")+'</strong>'+icon("chevron")+'</button>';}).join("")+'</div>':unavailable("Keine Resultate"))+'</section></div>'+
+ '<section class="section-block">'+section("Favoriten",fav.length?fav.length+" gespeicherte Teams":"",linkButton("favorites","Verwalten"))+favouritesStrip()+'</section>'+
+ '<section class="panel">'+section("Top-Torschützen","",linkButton("stats","Statistiken"))+scorerList(5)+'</section>';
+}
+function matchesPage(){
+ const filters=["Alle","Heute","Nächste","Resultate","Live","Geplant","Verschoben","Abgesagt","Unterbrochen","Status unbekannt"];
+ const phases=[...new Set(matches.map(m=>m.stage).filter(Boolean))];
+ const rounds=[...new Set(matches.filter(m=>state.phase==="Alle"||m.stage===state.phase).map(m=>m.round!=null?String(m.round):null).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"de",{numeric:true}));
+ const filtered=selectMatches(matches,state.filter,state.phase,state.round);
+ const rows=filtered.slice(0,state.limit);
+ const groups=new Map();
+ for(const m of rows){const key=dayKey(m.utcDate);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(m);}
+ return heading("Spiele","Alle Begegnungen der Saison · Ortszeit Schweiz")+
+ '<div class="filter-panel panel"><div class="tabs" aria-label="Spielstatus">'+filters.map(f=>'<button class="'+(state.filter===f?"selected":"")+'" data-filter="'+esc(f)+'" aria-pressed="'+(state.filter===f)+'">'+esc(f)+'</button>').join("")+'</div><div class="filter-row"><label>Phase<select id="phase"><option value="Alle">Alle Phasen</option>'+phases.map(x=>'<option value="'+esc(x)+'" '+(x===state.phase?"selected":"")+'>'+esc(stageNames[x]||x)+'</option>').join("")+'</select></label><label>Spieltag<select id="round"><option value="Alle">Alle Spieltage</option>'+rounds.map(x=>'<option value="'+esc(x)+'" '+(x===state.round?"selected":"")+'>'+esc(x)+'</option>').join("")+'</select></label><span class="muted">'+(ready?filtered.length+" Spiele":"")+'</span></div></div>'+
+ (rows.length?[...groups.values()].map(g=>'<section class="section-block date-group"><h2>'+esc(dateTime(g[0].utcDate,{weekday:"long",day:"numeric",month:"long",year:"numeric"}))+'</h2>'+matchGrid(g)+'</section>').join(""):ready?empty("Keine passenden Begegnungen","Wähle einen anderen Filter."):skeleton())+
+ (filtered.length>rows.length?'<div class="load-more"><button class="secondary" data-more-matches>Weitere Spiele anzeigen ('+esc(filtered.length-rows.length)+') '+icon("chevron")+'</button></div>':"");
+}
+function clubsPage(){const rows=clubs.filter(c=>searchMatches(c.name+" "+(c.country||"")));return heading("Mannschaften",ready?clubs.length+" Teams in der Saison "+seasonLabel():"Teams werden geladen")+searchField("Verein oder Land suchen")+(rows.length?'<div class="club-grid">'+rows.map(clubCard).join("")+'</div>':ready?empty("Keine Teams gefunden","Ändere den Suchbegriff oder prüfe den Datenstand."):skeleton());}
+function favoritesPage(){const rows=clubs.filter(c=>favHas(c.id)),favMatches=matches.filter(m=>favHas(m.homeTeam?.id)||favHas(m.awayTeam?.id)).filter(m=>m.status==="SCHEDULED"&&Date.parse(m.utcDate)>=Date.now()).sort(byDate);
+ return heading("Favoriten","Deine Auswahl bleibt auf diesem Gerät gespeichert.")+(rows.length?'<div class="club-grid">'+rows.map(clubCard).join("")+'</div><section class="section-block">'+section("Kommende Spiele deiner Teams")+matchGrid(favMatches.slice(0,12))+'</section>':favouritesStrip());}
+function clubPage(){const c=clubById(state.club);if(!c)return heading("Mannschaft")+unavailable("Verein nicht mehr verfügbar");
+ const row=table.find(r=>r.team?.id===c.id),all=clubMatches(matches,c.id),future=all.filter(m=>m.status==="SCHEDULED"&&Date.parse(m.utcDate)>=Date.now()).sort(byDate),past=all.filter(m=>m.status==="FINISHED").sort((a,b)=>byDate(b,a));
+ const stats=[["Tabellenrang",row?.position??"—"],["Punkte",row?.points??"—"],["Spiele",row?.playedGames??"—"],["Tordifferenz",row?.goalDifference??"—"]];
+ return '<button class="back-button" data-page="clubs">'+icon("back")+' Mannschaften</button><section class="club-hero">'+crest(c,"profile")+'<div><h1>'+esc(c.name)+'</h1><p>'+esc([c.country,c.venue,c.founded&&"Gegründet "+c.founded].filter(Boolean).join(" · ")||"Champions League")+'</p></div>'+favButton(c)+'</section><div class="stat-grid">'+stats.map(([k,v])=>'<div class="stat"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join("")+'</div><section class="panel club-summary">'+section("Saisonstatistik")+'<div class="stats-inline"><span>Siege <b>'+esc(row?.won)+'</b></span><span>Unentschieden <b>'+esc(row?.draw)+'</b></span><span>Niederlagen <b>'+esc(row?.lost)+'</b></span><span>Tore <b>'+esc(row?.goalsFor)+':'+esc(row?.goalsAgainst)+'</b></span><span>Form '+formHTML(c.id)+'</span></div><p class="disclaimer">Champions-League-Titel: nicht verfügbar.</p></section><section class="section-block">'+section("Nächste Partien")+matchGrid(future)+'</section><section class="section-block">'+section("Letzte Ergebnisse")+matchGrid(past)+'</section><section class="panel">'+section(c.squad?.length?"Kader":"Verfügbare Spielerinformationen")+playerList(allPlayers().filter(p=>p.club.id===c.id))+'</section>';
+}
+function matchPage(){const m=matches.find(x=>String(x.id)===String(state.match));if(!m)return heading("Matchcenter")+unavailable("Spiel nicht verfügbar");const h=clubFor(m.homeTeam),a=clubFor(m.awayTeam),[hg,ag]=resultScore(m);
+ return '<button class="back-button" data-page="matches">'+icon("back")+' Alle Spiele</button>'+heading("Matchcenter",dateTime(m.utcDate,{weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}))+'<section class="match-hero panel"><div class="match-meta"><span>'+esc(stageLabel(m))+'</span>'+matchBadge(m)+'</div><div class="match-teams"><button class="match-team" data-club="'+esc(h.id)+'">'+crest(h,"profile")+'<strong>'+esc(h.name)+'</strong></button><div class="scorebox"><strong>'+esc(hg??"–")+'<span>:</span>'+esc(ag??"–")+'</strong><small>'+esc(dateTime(m.utcDate,{hour:"2-digit",minute:"2-digit"}))+' Uhr</small></div><button class="match-team" data-club="'+esc(a.id)+'">'+crest(a,"profile")+'<strong>'+esc(a.name)+'</strong></button></div></section><section class="panel">'+section("Spielinformationen")+'<div class="source-row"><span>Stadion</span><strong>'+esc(m.venue||"Nicht verfügbar")+'</strong></div><div class="source-row"><span>Spieltag</span><strong>'+esc(m.round||stageLabel(m))+'</strong></div>'+(m.conflict?'<p class="disclaimer">Quellenabweichung – Ergebnis wird geprüft.</p>':'')+'</section><section class="section-block">'+section("Aufstellungen & Statistiken")+empty("Nicht verfügbar","Die momentan verbundene Datenquelle liefert keine detaillierten Spielereignisse.")+'</section>';
+}
+function statsPage(){const finished=matches.filter(validResult);const stats=[["Erfasste Tore",finished.length?finished.reduce((n,m)=>n+m.score.fullTime.home+m.score.fullTime.away,0):"—"],["Erfasste Clean Sheets",finished.length?finished.reduce((n,m)=>n+Number(m.score.fullTime.home===0)+Number(m.score.fullTime.away===0),0):"—"],["Erfasste Spiele",matches.length||"—"],["Assists gesamt","—"]];
+ return heading("Statistiken","Berechnet aus verfügbaren, beendeten Partien.")+'<div class="stat-grid">'+stats.map(([k,v])=>'<div class="stat"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join("")+'</div><div class="dashboard-grid"><section class="panel">'+section("Top-Torschützen")+scorerList(20)+'</section><section class="panel">'+section("Meiste CL-Titel")+unavailable("Historische Titeldaten nicht verfügbar")+'</section></div>';}
+function content(){switch(state.page){case "matches":return matchesPage();case "table":return heading("Ligatabelle",seasonLabel()!=="—"?"Saison "+seasonLabel()+" · "+table.length+" Mannschaften":"")+ '<section class="panel">'+tableHTML(table)+'</section>';case "clubs":return clubsPage();case "favorites":return favoritesPage();case "club":return clubPage();case "match":return matchPage();case "players":return heading("Spieler","Verfügbare Spielerinformationen der Champions League")+searchField("Spieler oder Club suchen")+playerList(allPlayers().filter(p=>searchMatches(p.name+" "+p.club.name)));case "stats":return statsPage();case "history":return heading("Rekorde","Champions-League-Geschichte")+'<section class="panel">'+unavailable("Historische Titelstatistiken nicht verfügbar")+'</section>';default:return home();}}
+function readFocus(){const e=document.activeElement;if(!e||!app.contains(e))return null;const selector=e.id?"#"+CSS.escape(e.id):["page","fav","filter","club","match","refresh","source","more","search"].map(k=>e.hasAttribute("data-"+k)?'[data-'+k+'="'+CSS.escape(e.getAttribute("data-"+k))+'"]':"").find(Boolean);return selector?{selector,selection:e.id==="search"?[e.selectionStart,e.selectionEnd]:null,nav:e.closest(".bottom-nav")?".bottom-nav ":e.closest(".sidebar")?".sidebar ":""}:null;}
+function render({restore=true}={}){
+ const focused=restore?readFocus():null,tableScroll=document.querySelector(".table-scroll")?.scrollLeft||0;
+ app.innerHTML='<div class="layout"><aside class="sidebar"><button class="brand" data-page="home"><span class="brand-mark">S<span>3</span></span><span><b>Sippies3b</b><small>Champions League</small></span></button><nav aria-label="Hauptnavigation"><div class="nav-group">'+nav.slice(0,5).map(navButton).join("")+'</div><div class="nav-label">Weitere Bereiche</div><div class="nav-group">'+nav.slice(5).map(navButton).join("")+'</div></nav><div class="sidebar-foot"><img src="/assets/competition-mark.svg" alt=""><div>UEFA Champions League<small>Unabhängiges Schulprojekt</small></div></div></aside><main class="main"><header class="topbar"><div class="competition-header"><span class="competition-icon"><img src="/assets/competition-mark.svg" alt="Champions-League-Sternball"></span><div><strong>Champions League</strong><small>Sippies3b · Saison '+esc(seasonLabel())+'</small></div></div>'+dataStatus()+'</header><div class="content">'+sourceDetails()+(state.more?'<div class="mobile-more panel" aria-label="Weitere Bereiche">'+nav.slice(5).map(navButton).join("")+'</div>':'')+(state.notice?'<div class="toast" role="status">'+esc(state.notice)+' <button data-dismiss aria-label="Meldung schliessen">'+icon("close")+'</button></div>':'')+'<div class="page" data-current-page="'+state.page+'">'+content()+'</div><footer><span>Sippies3b · Unabhängiges Schulprojekt, keine offizielle UEFA-App.</span><span><a href="https://commons.wikimedia.org/wiki/File:UEFA_Champions_League_logo_no_text.svg" target="_blank" rel="noopener noreferrer">Wettbewerbslogo</a> · <a href="https://commons.wikimedia.org/wiki/File:2005_Champions_League_trophy_in_Anfield_museum.jpg" target="_blank" rel="noopener noreferrer">Pokalfoto (Jprw, CC0)</a></span></footer></div></main><nav class="bottom-nav" aria-label="Mobile Hauptnavigation">'+nav.slice(0,5).map(navButton).join("")+'</nav></div>';
+ const sc=document.querySelector(".table-scroll");if(sc&&tableScroll)sc.scrollLeft=tableScroll;
+ if(focused){const el=app.querySelector(focused.nav+focused.selector)||app.querySelector(focused.selector);if(el){el.focus({preventScroll:true});if(focused.selection)try{el.setSelectionRange(...focused.selection);}catch{}}}
+}
+function go(page,params={}){state.page=page;Object.assign(state,params);state.search="";state.more=false;state.source=false;state.limit=36;render({restore:false});window.scrollTo({top:0,behavior:"instant"});document.querySelector(".page h1")?.setAttribute("tabindex","-1");document.querySelector(".page h1")?.focus({preventScroll:true});}
+app.addEventListener("click",e=>{
+ const action=e.target.closest("button,article[data-match]");if(!action)return;
+ if(action.hasAttribute("data-fav")){const id=action.dataset.fav;if(favourites.has(id))favourites.delete(id);else favourites.add(id);let saved=false;try{saved=writeFavourites(localStorage,favourites);}catch{}if(!saved)state.notice="Favoriten können nur für diese Sitzung gespeichert werden.";render();return;}
+ if(action.hasAttribute("data-page")){go(action.dataset.page);return;}
+ if(action.hasAttribute("data-club")){if(clubById(action.dataset.club))go("club",{club:action.dataset.club});return;}
+ if(action.hasAttribute("data-match")){go("match",{match:action.dataset.match});return;}
+ if(action.hasAttribute("data-filter")){state.filter=action.dataset.filter;state.limit=36;render();return;}
+ if(action.hasAttribute("data-more-matches")){state.limit+=36;render();return;}
+ if(action.hasAttribute("data-refresh")){loadOfficialData(true);return;}
+ if(action.hasAttribute("data-source")){state.source=!state.source;state.more=false;render();return;}
+ if(action.hasAttribute("data-more")){state.more=!state.more;state.source=false;render();return;}
+ if(action.hasAttribute("data-search")){go("clubs");document.getElementById("search")?.focus();return;}
+ if(action.hasAttribute("data-dismiss")){state.notice="";render();}
+});
+app.addEventListener("input",e=>{if(e.target.id==="search"){state.search=e.target.value;const pos=e.target.selectionStart;render();const input=document.querySelector("#search");input?.focus();try{input?.setSelectionRange(pos,pos);}catch{}}});
+app.addEventListener("change",e=>{if(e.target.id==="phase"){state.phase=e.target.value;state.round="Alle";state.limit=36;render();}if(e.target.id==="round"){state.round=e.target.value;state.limit=36;render();}});
+let lastSignature="";
+async function getJson(url){const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(90_000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();}
+async function loadOfficialData(manual=false){
+ if(refreshing)return;refreshing=true;if(manual){state.notice="";render();}
+ let failed=0;const keys=["fixtures","teams","standings","scorers"];
+ const get=async k=>{try{resourceStatus[k]=await getJson("/api/ucl/"+k);}catch{failed++;resourceStatus[k]=resourceStatus[k]?.available?{...resourceStatus[k],stale:true}:{available:false};}};
  try{
-  // Wait for fixtures first so derived standings can reuse them.
-  const keys=["fixtures","teams","standings","scorers"];
-  const get=async k=>{try{const result=await fetchJson("/api/ucl/"+k);resourceStatus[k]=result;}catch{resourceStatus[k]=resourceStatus[k]?.available?{...resourceStatus[k],stale:true}:{available:false};}};
-  await get("fixtures");
-  await Promise.all(keys.slice(1).map(get));
-  try{meta=await fetchJson("/api/ucl/status");}catch{}
-  matches=resourceStatus.fixtures?.data||[];
-  table=(resourceStatus.standings?.data||[]).find(g=>g.table?.length)?.table||[];
-  scorerRows=resourceStatus.scorers?.data||[];
+  await get("fixtures");await Promise.all(keys.slice(1).map(get));try{meta=await getJson("/api/ucl/status");}catch{}
+  matches=resourceStatus.fixtures?.data||[];table=(resourceStatus.standings?.data||[]).find(g=>g.table?.length)?.table||[];scorerRows=resourceStatus.scorers?.data||[];
   const byId=new Map();
   for(const t of [...matches.flatMap(m=>[m.homeTeam,m.awayTeam]),...table.map(r=>r.team),...scorerRows.map(r=>r.team),...(resourceStatus.teams?.data||[])]){
-   if(!t?.id||!t.name)continue;
-   const existing=byId.get(t.id)||{};
-   byId.set(t.id,{...existing,...Object.fromEntries(Object.entries(t).filter(([,v])=>v!=null&&v!==""))});
+   if(!t?.id||!t.name)continue;const existing=byId.get(t.id)||{};byId.set(t.id,{...existing,...Object.fromEntries(Object.entries(t).filter(([,v])=>v!=null&&v!==""))});
   }
-  clubs=[...byId.values()].sort((a,b)=>a.name.localeCompare(b.name));
-  // Preserve input focus during polling.
-  const focused=document.activeElement?.id==="search",pos=focused?document.activeElement.selectionStart:null;
-  render();if(focused){const input=document.querySelector("#search");input?.focus();input?.setSelectionRange(pos,pos);}
- }finally{refreshing=false;}
+  clubs=[...byId.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"));networkError=failed===keys.length;
+ }finally{
+  const signature=JSON.stringify([keys.map(k=>[resourceStatus[k]?.updatedAt,resourceStatus[k]?.stale,resourceStatus[k]?.available]),meta.season,meta.conflicts,networkError]);
+  const needsRender=!ready||manual||signature!==lastSignature;ready=true;refreshing=false;lastSignature=signature;
+  if(manual)state.notice=networkError?"Abruf fehlgeschlagen. Gespeicherte Daten bleiben sichtbar.":"Datenstand geprüft. Die Datenquelle aktualisiert nach ihren Intervallen.";
+  if(needsRender)render();
+ }
 }
-render();loadOfficialData();
-setInterval(loadOfficialData,60_000);
+render();loadOfficialData();setInterval(()=>loadOfficialData(),60_000);
