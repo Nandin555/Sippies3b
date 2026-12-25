@@ -1,0 +1,10 @@
+import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const app=express(); const port=process.env.PORT||3000; const token=process.env.FOOTBALL_DATA_TOKEN; const cache=new Map(); const TTL=Number(process.env.DATA_CACHE_TTL_MS||300000);
+const base="https://api.football-data.org/v4"; const endpoints={teams:"/competitions/CL/teams",fixtures:"/competitions/CL/matches",standings:"/competitions/CL/standings",scorers:"/competitions/CL/scorers"};
+async function getData(key){if(!token)return {available:false,message:"FOOTBALL_DATA_TOKEN fehlt. API-Schlüssel als Render-Environment-Variable hinterlegen.",data:null};const old=cache.get(key);if(old&&Date.now()-old.time<TTL)return {available:true,data:old.data,updatedAt:new Date(old.time).toISOString(),cached:true};const r=await fetch(base+endpoints[key],{headers:{"X-Auth-Token":token},signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error("Datenanbieter HTTP "+r.status);const data=await r.json();cache.set(key,{data,time:Date.now()});return {available:true,data,updatedAt:new Date().toISOString(),cached:false};}
+app.get("/api/health",(q,s)=>s.json({ok:true,providerConfigured:Boolean(token),cached:[...cache.keys()]}));
+for(const key of Object.keys(endpoints))app.get("/api/ucl/"+(key==="fixtures"?"fixtures":key),async(q,s)=>{try{s.set("Cache-Control","public, max-age=60");s.json(await getData(key));}catch(e){s.status(502).json({available:false,message:e.message,data:null});}});
+app.get("/api/ucl/sync",async(q,s)=>{if(!process.env.SYNC_SECRET||q.get("x-sync-secret")!==process.env.SYNC_SECRET)return s.status(401).json({error:"Unauthorized"});const results={};for(const k of Object.keys(endpoints)){try{results[k]=await getData(k)}catch(e){results[k]={available:false,message:e.message}}}s.json({ok:Object.values(results).every(x=>x.available),results});});
+const dir=path.dirname(fileURLToPath(import.meta.url));app.use(express.static(path.join(dir,"dist")));app.get("*",(q,s)=>s.sendFile(path.join(dir,"dist","index.html")));app.listen(port,()=>console.log("Sippies3b läuft auf "+port));
