@@ -41,9 +41,10 @@ const initials=n=>String(n||"?").split(/\s+/).filter(Boolean).map(x=>x[0]).slice
 function crest(c,cls=""){
  const name=c?.name||"Unbekannt",url=c?.crest;
  const safe=typeof url==="string"&&(/^https:\/\//i.test(url)||/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(url));
- return '<span class="crest '+cls+(safe?'':' crest-fallback')+'" aria-label="Wappen '+esc(name)+'">'+(safe?'<img src="'+esc(url)+'" alt="" data-fallback="'+esc(initials(name))+'" loading="lazy" decoding="async" referrerpolicy="no-referrer">':esc(initials(name)))+'</span>';
+ return '<span class="crest '+cls+' crest-fallback" aria-label="Wappen '+esc(name)+'"><b class="crest-letter">'+esc(initials(name))+'</b>'+(safe?'<img src="'+esc(url)+'" alt="" data-fallback="'+esc(initials(name))+'" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'')+'</span>';
 }
-app.addEventListener("error",e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.dataset.fallback){const p=img.parentElement;p.classList.add("crest-fallback");p.textContent=img.dataset.fallback;}},true);
+app.addEventListener("load",e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.dataset.fallback&&img.naturalWidth){const p=img.parentElement;p.classList.remove("crest-fallback");p.classList.add("crest-ready");}},true);
+app.addEventListener("error",e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.dataset.fallback){const p=img.parentElement;p.classList.remove("crest-ready");p.classList.add("crest-fallback");img.remove();}},true);
 const favHas=id=>favourites.has(String(id));
 function favButton(c){const on=favHas(c.id);return '<button class="star-button '+(on?"selected":"")+'" data-fav="'+esc(c.id)+'" aria-label="'+esc(on?c.name+" aus Favoriten entfernen":c.name+" als Favorit speichern")+'" aria-pressed="'+on+'">'+icon("star")+'</button>';}
 const activePage=()=>state.page==="club"?"clubs":state.page==="match"?"matches":state.page;
