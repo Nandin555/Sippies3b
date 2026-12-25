@@ -1,0 +1,22 @@
+name: Refresh Champions League data
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake service and refresh provider cache
+        env:
+          SYNC_SECRET: ${{ secrets.SIPPIES3B_SYNC_SECRET }}
+        run: |
+          if [ -z "$SYNC_SECRET" ]; then
+            echo "SIPPIES3B_SYNC_SECRET is not configured; skipping refresh."
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 \
+            -H "x-sync-secret: $SYNC_SECRET" \
+            https://sippies3b-app.onrender.com/api/ucl/sync
