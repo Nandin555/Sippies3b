@@ -77,7 +77,10 @@ async function loadOfficialData(){
   const group=standingsPayload.data.find(x=>x.table&&x.table.length);
   table=(group?.table||[]).map(r=>[r.team?.name||"—",r.points??"—",r.playedGames??"—",r.won??"—",r.draw??"—",r.lost??"—",(r.goalsFor??0)+":"+(r.goalsAgainst??0),r.goalDifference??"—"]);
  }
- if(scorersPayload.available&&Array.isArray(scorersPayload.data))window.officialScorers=scorersPayload.data;
+ if(scorersPayload.available&&Array.isArray(scorersPayload.data)){
+  window.officialScorers=scorersPayload.data;
+  clubs.forEach(c=>{c.players=scorersPayload.data.filter(p=>String(p.team?.id)===String(c.id)||String(p.team?.name||"").toLowerCase()===String(c.name||"").toLowerCase()).map(p=>p.player?.name).filter(Boolean);});
+ }
  window.uclDataUpdatedAt=new Date().toISOString();
  render();
 }
